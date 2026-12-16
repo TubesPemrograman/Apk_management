@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:manajemen_paket/data/paket_repository.dart';
 import 'package:manajemen_paket/model/paket.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -54,6 +55,49 @@ void main() {
 
     expect(await repository.hapusPaket(id), 1);
     expect(await repository.ambilPaketById(id), isNull);
+  });
+
+  test(
+    'penyimpanan lokal mendukung CRUD dan bertahan setelah repository baru',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      var repositoryLokal = PaketRepository(gunakanPenyimpananLokal: true);
+      final id = await repositoryLokal.tambahPaket(_paket());
+
+      expect(await repositoryLokal.ambilPaketById(id), isNotNull);
+      expect(await repositoryLokal.ambilSemuaPaket(), hasLength(1));
+      await expectLater(
+        repositoryLokal.tambahPaket(_paket(nomorResi: ' resi-001 ')),
+        throwsA(isA<PaketDuplikatException>()),
+      );
+
+      repositoryLokal = PaketRepository(gunakanPenyimpananLokal: true);
+      expect((await repositoryLokal.ambilPaketById(id))?.nomorResi, 'RESI-001');
+      expect(await repositoryLokal.hapusPaket(id), 1);
+      expect(await repositoryLokal.ambilPaketById(id), isNull);
+    },
+  );
+
+  test('data contoh diisi sekali saat database kosong', () async {
+    SharedPreferences.setMockInitialValues({});
+
+    await repository.isiDataContohJikaKosong();
+    await repository.isiDataContohJikaKosong();
+    final paket = await repository.ambilSemuaPaket();
+
+    expect(paket, hasLength(3));
+    expect(
+      paket.map((item) => item.status).toSet(),
+      containsAll({statusMenungguDiambil, statusSudahDiambil}),
+    );
+    expect(paket.map((item) => item.kodeRak).toSet(), hasLength(3));
+    expect(
+      paket.map((item) => item.waktuMasuk),
+      orderedEquals(
+        paket.map((item) => item.waktuMasuk).toList()
+          ..sort((a, b) => b.compareTo(a)),
+      ),
+    );
   });
 
   test('resi unik tanpa membedakan kapitalisasi, termasuk saat edit', () async {

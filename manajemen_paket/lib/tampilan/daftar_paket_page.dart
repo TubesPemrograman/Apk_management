@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../data/paket_repository.dart';
 import '../model/paket.dart';
-import '../widget/status_paket_label.dart';
+import '../widget/kartu_paket.dart';
 import 'form_paket_page.dart';
 
 class DaftarPaketPage extends StatefulWidget {
-  const DaftarPaketPage({super.key, required this.repository});
+  const DaftarPaketPage({
+    super.key,
+    required this.repository,
+    this.isiDataContohAwal = false,
+  });
 
   final PaketRepository repository;
+  final bool isiDataContohAwal;
 
   @override
   State<DaftarPaketPage> createState() => _DaftarPaketPageState();
@@ -17,16 +21,29 @@ class DaftarPaketPage extends StatefulWidget {
 
 class _DaftarPaketPageState extends State<DaftarPaketPage> {
   late Future<List<Paket>> _daftarPaket;
+  int _versiDaftar = 0;
 
   @override
   void initState() {
     super.initState();
-    _daftarPaket = widget.repository.ambilSemuaPaket();
+    _daftarPaket = _muatAwal();
   }
 
-  Future<void> _muatUlang() async {
+  Future<List<Paket>> _muatAwal() async {
+    if (widget.isiDataContohAwal) {
+      await widget.repository.isiDataContohJikaKosong();
+    }
+    return widget.repository.ambilSemuaPaket();
+  }
+
+  Future<void> _muatUlang({bool resetFilter = false}) async {
     final daftarPaket = widget.repository.ambilSemuaPaket();
-    setState(() => _daftarPaket = daftarPaket);
+    setState(() {
+      _daftarPaket = daftarPaket;
+      if (resetFilter) {
+        _versiDaftar++;
+      }
+    });
     try {
       await daftarPaket;
     } catch (_) {
@@ -40,13 +57,15 @@ class _DaftarPaketPageState extends State<DaftarPaketPage> {
         builder: (_) => FormPaketPage(repository: widget.repository),
       ),
     );
+    if (!mounted) {
+      return;
+    }
+
+    await _muatUlang(resetFilter: berhasil == true);
     if (berhasil == true && mounted) {
-      await _muatUlang();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Paket berhasil disimpan.')),
-        );
-      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Paket berhasil disimpan.')));
     }
   }
 
@@ -102,7 +121,11 @@ class _DaftarPaketPageState extends State<DaftarPaketPage> {
           }
 
           final paket = snapshot.data ?? const <Paket>[];
-          return _DaftarPaket(paket: paket, onRefresh: _muatUlang);
+          return _DaftarPaket(
+            key: ValueKey(_versiDaftar),
+            paket: paket,
+            onRefresh: _muatUlang,
+          );
         },
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -114,42 +137,201 @@ class _DaftarPaketPageState extends State<DaftarPaketPage> {
   }
 }
 
-class _DaftarPaket extends StatelessWidget {
-  const _DaftarPaket({required this.paket, required this.onRefresh});
+class _DaftarPaket extends StatefulWidget {
+  const _DaftarPaket({super.key, required this.paket, required this.onRefresh});
 
   final List<Paket> paket;
   final Future<void> Function() onRefresh;
 
   @override
+  State<_DaftarPaket> createState() => _DaftarPaketState();
+}
+
+class _DaftarPaketState extends State<_DaftarPaket> {
+  static const _pilihanRak = [
+    'Semua Rak',
+    'Rak A',
+    'Rak B',
+    'Rak C',
+    'Rak D',
+    'Rak E',
+  ];
+
+  final _pencarianController = TextEditingController();
+  String _kataKunci = '';
+  String? _statusTerpilih;
+  String _rakTerpilih = _pilihanRak.first;
+
+  @override
+  void dispose() {
+    _pencarianController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final menunggu = paket
+    final kataKunci = _kataKunci.trim().toLowerCase();
+    final paketTersaring = widget.paket
+        .where((item) {
+          final cocokTeks =
+              kataKunci.isEmpty ||
+              item.namaPenerima.toLowerCase().contains(kataKunci) ||
+              item.nomorResi.toLowerCase().contains(kataKunci);
+          final cocokStatus =
+              _statusTerpilih == null || item.status == _statusTerpilih;
+          final cocokRak =
+              _rakTerpilih == _pilihanRak.first || item.kodeRak == _rakTerpilih;
+
+          return cocokTeks && cocokStatus && cocokRak;
+        })
+        .toList(growable: false);
+    final menunggu = widget.paket
         .where((item) => item.status == statusMenungguDiambil)
         .length;
-    final diambil = paket.length - menunggu;
+    final diambil = widget.paket.length - menunggu;
 
     return RefreshIndicator(
-      onRefresh: onRefresh,
+      onRefresh: widget.onRefresh,
       child: ListView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 104),
-        itemCount: paket.isEmpty ? 3 : paket.length + 2,
+        itemCount: paketTersaring.isEmpty ? 3 : paketTersaring.length + 2,
         itemBuilder: (context, index) {
           if (index == 0) {
             return const _JudulDaftar();
           }
           if (index == 1) {
-            return _RingkasanPaket(
-              total: paket.length,
-              menunggu: menunggu,
-              diambil: diambil,
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 20),
+              child: Column(
+                children: [
+                  TextField(
+                    key: const ValueKey('pencarianPaket'),
+                    controller: _pencarianController,
+                    onChanged: (value) => setState(() => _kataKunci = value),
+                    decoration: InputDecoration(
+                      hintText: 'Cari nama penerima atau nomor resi',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: _kataKunci.isEmpty
+                          ? null
+                          : IconButton(
+                              key: const ValueKey('hapusPencarianPaket'),
+                              tooltip: 'Hapus pencarian',
+                              onPressed: () {
+                                _pencarianController.clear();
+                                setState(() => _kataKunci = '');
+                              },
+                              icon: const Icon(Icons.clear),
+                            ),
+                      filled: true,
+                      fillColor: Theme.of(context).colorScheme.surface,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        ChoiceChip(
+                          key: const ValueKey('filterStatusSemua'),
+                          label: const Text('Semua'),
+                          selected: _statusTerpilih == null,
+                          onSelected: (_) =>
+                              setState(() => _statusTerpilih = null),
+                        ),
+                        const SizedBox(width: 8),
+                        ChoiceChip(
+                          key: const ValueKey('filterStatusMenunggu'),
+                          label: const Text(statusMenungguDiambil),
+                          selected: _statusTerpilih == statusMenungguDiambil,
+                          onSelected: (_) => setState(
+                            () => _statusTerpilih = statusMenungguDiambil,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        ChoiceChip(
+                          key: const ValueKey('filterStatusDiambil'),
+                          label: const Text(statusSudahDiambil),
+                          selected: _statusTerpilih == statusSudahDiambil,
+                          onSelected: (_) => setState(
+                            () => _statusTerpilih = statusSudahDiambil,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    key: const ValueKey('filterLokasiRak'),
+                    initialValue: _rakTerpilih,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: 'Lokasi rak',
+                      prefixIcon: const Icon(Icons.inventory_2_outlined),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    items: _pilihanRak
+                        .map(
+                          (rak) =>
+                              DropdownMenuItem(value: rak, child: Text(rak)),
+                        )
+                        .toList(growable: false),
+                    onChanged: (rak) {
+                      if (rak != null) {
+                        setState(() => _rakTerpilih = rak);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Menampilkan ${paketTersaring.length} dari '
+                      '${widget.paket.length} paket',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _RingkasanPaket(
+                    total: widget.paket.length,
+                    menunggu: menunggu,
+                    diambil: diambil,
+                  ),
+                ],
+              ),
             );
           }
-          if (paket.isEmpty) {
-            return const _DaftarKosong();
+          if (paketTersaring.isEmpty) {
+            return _DaftarKosong(daftarAwalKosong: widget.paket.isEmpty);
           }
 
-          final item = paket[index - 2];
-          return _BarisPaket(paket: item, terakhir: index == paket.length + 1);
+          final item = paketTersaring[index - 2];
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: KartuPaket(
+              key: ValueKey('paket_${item.id}'),
+              paket: item,
+              onTap: () {
+                // TODO(Anggota 3): Navigasi ke DetailPaketPage untuk paket ini.
+              },
+            ),
+          );
         },
       ),
     );
@@ -272,68 +454,10 @@ class _PemisahRingkasan extends StatelessWidget {
   }
 }
 
-class _BarisPaket extends StatelessWidget {
-  const _BarisPaket({required this.paket, required this.terakhir});
-
-  final Paket paket;
-  final bool terakhir;
-
-  @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    final waktuMasuk = DateFormat('dd/MM/yyyy HH:mm').format(paket.waktuMasuk);
-
-    return Column(
-      children: [
-        ListTile(
-          key: ValueKey('paket_${paket.id}'),
-          contentPadding: const EdgeInsets.symmetric(vertical: 5),
-          minLeadingWidth: 54,
-          leading: Container(
-            width: 54,
-            height: 54,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: tema.colorScheme.primary.withValues(alpha: 0.09),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              paket.kodeRak,
-              textAlign: TextAlign.center,
-              style: tema.textTheme.labelMedium?.copyWith(
-                color: tema.colorScheme.primary,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          title: Text(
-            paket.namaPenerima,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: tema.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          subtitle: Text(
-            '${paket.nomorResi} · ${paket.ekspedisi}\n$waktuMasuk',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          isThreeLine: true,
-          trailing: SizedBox(
-            width: 96,
-            child: StatusPaketLabel(status: paket.status),
-          ),
-        ),
-        if (!terakhir)
-          const Divider(height: 1, indent: 68, color: Color(0xFFE6EAF0)),
-      ],
-    );
-  }
-}
-
 class _DaftarKosong extends StatelessWidget {
-  const _DaftarKosong();
+  const _DaftarKosong({required this.daftarAwalKosong});
+
+  final bool daftarAwalKosong;
 
   @override
   Widget build(BuildContext context) {
@@ -349,14 +473,18 @@ class _DaftarKosong extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            'Belum ada paket masuk',
+            daftarAwalKosong
+                ? 'Belum ada paket masuk'
+                : 'Paket tidak ditemukan',
             style: tema.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 4),
           Text(
-            'Tambahkan paket untuk mulai mencatat penerimaan.',
+            daftarAwalKosong
+                ? 'Tambahkan paket untuk mulai mencatat penerimaan.'
+                : 'Coba ubah kata pencarian atau filter yang dipilih.',
             textAlign: TextAlign.center,
             style: tema.textTheme.bodyMedium?.copyWith(
               color: tema.colorScheme.onSurfaceVariant,

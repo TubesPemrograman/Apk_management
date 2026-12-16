@@ -1,16 +1,10 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:sqflite/sqflite.dart' as sqflite;
-import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 import 'data/paket_repository.dart';
 import 'tampilan/daftar_paket_page.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  if (kIsWeb) {
-    sqflite.databaseFactory = databaseFactoryFfiWeb;
-  }
   runApp(const ManajemenPaketApp());
 }
 
@@ -21,6 +15,7 @@ class ManajemenPaketApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final repositoryAplikasi = repository ?? PaketRepository.instance;
     const warnaLatar = Color(0xFFF5F7FB);
     final skemaWarna = ColorScheme.fromSeed(
       seedColor: const Color(0xFF2457C5),
@@ -41,7 +36,10 @@ class ManajemenPaketApp extends StatelessWidget {
           scrolledUnderElevation: 0,
         ),
       ),
-      home: DaftarPaketPage(repository: repository ?? PaketRepository.instance),
+      home: DaftarPaketPage(
+        repository: repositoryAplikasi,
+        isiDataContohAwal: repository == null,
+      ),
     );
   }
 }

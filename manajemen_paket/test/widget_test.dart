@@ -36,7 +36,7 @@ void main() {
     await tester.ensureVisible(find.text('Simpan Paket'));
     await tester.tap(find.text('Simpan Paket'));
     await tester.pumpAndSettle();
-    expect(find.text('Nomor resi wajib diisi.'), findsOneWidget);
+    expect(find.text('Nama penerima wajib diisi.'), findsOneWidget);
 
     await tester.ensureVisible(find.byKey(const ValueKey('nomorResi')));
     await tester.enterText(find.byKey(const ValueKey('nomorResi')), 'RESI-001');

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../data/paket_repository.dart';
@@ -53,7 +55,10 @@ class _FormPaketPageState extends State<FormPaketPage> {
     });
 
     try {
-      final resi = _nomorResiController.text.trim();
+      final nomorResiDiisi = _nomorResiController.text.trim();
+      final resi = nomorResiDiisi.isEmpty
+          ? await _buatNomorResiUnik()
+          : nomorResiDiisi;
       if (await widget.repository.cekNomorResiDuplikat(resi)) {
         throw const PaketDuplikatException();
       }
@@ -90,6 +95,21 @@ class _FormPaketPageState extends State<FormPaketPage> {
         setState(() => _menyimpan = false);
       }
     }
+  }
+
+  Future<String> _buatNomorResiUnik() async {
+    const angka = '0123456789';
+    final acak = Random.secure();
+    for (var percobaan = 0; percobaan < 100; percobaan++) {
+      final kode =
+          'TTP-${List.generate(4, (_) => angka[acak.nextInt(angka.length)]).join()}';
+      if (!await widget.repository.cekNomorResiDuplikat(kode)) {
+        return kode;
+      }
+    }
+    throw const PaketValidasiException(
+      'Kode titipan unik gagal dibuat. Silakan coba kembali.',
+    );
   }
 
   void _kosongkanForm() {
@@ -193,10 +213,10 @@ class _FormPaketPageState extends State<FormPaketPage> {
                       textCapitalization: TextCapitalization.characters,
                       textInputAction: TextInputAction.next,
                       decoration: _dekorasiInput(
-                        label: 'Nomor Resi',
-                        hint: 'Masukkan nomor resi',
+                        label:
+                            '5 Digit Terakhir Resi / Kode Titipan (Opsional)',
+                        hint: 'Contoh: 84920 (kosongkan jika tanpa resi)',
                       ),
-                      validator: (value) => _wajibDiisi(value, 'Nomor resi'),
                     ),
                     const SizedBox(height: 16),
                     TextFormField(
